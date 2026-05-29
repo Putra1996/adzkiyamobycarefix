@@ -19,7 +19,7 @@
         :root {
             --theme-color: #FF5A79; 
             --theme-glow: rgba(255, 90, 121, 0.2);
-            --bg-gradient: linear-gradient(135deg, #090615 0%, #0f0b21 40%, #1a0816 80%, #0b081d 100%);
+            --bg-gradient: linear-gradient(135deg, #0f172a 0%, #4c1d95 35%, #be185d 70%, #f97316 100%);
             --card-bg: rgba(20, 16, 36, 0.8); 
             --card-border: rgba(255, 255, 255, 0.12);
             --text-main: #FFFFFF; 
@@ -51,7 +51,7 @@
         body { 
             background: var(--bg-gradient); 
             min-height: 100vh;
-            padding: 40px 20px; 
+            padding: 90px 20px 40px 20px; 
             color: var(--text-main);
             display: flex;
             flex-direction: column;
@@ -63,13 +63,13 @@
 
         .container, .recap-container, .reservation-container { 
             position: relative; 
-            background: var(--card-bg); 
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
+            background: linear-gradient(145deg, rgba(20,16,36,0.92), rgba(91,33,182,0.65)); 
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
             border: 1px solid var(--card-border);
             border-radius: 24px; 
             padding: 30px 24px; 
-            box-shadow: var(--shadow-fluid);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.18);
             width: 100%;
             max-width: 440px; 
             transition: background 0.4s ease, border 0.4s ease;
@@ -489,16 +489,16 @@
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
             display: flex; align-items: center; justify-content: center;
-            z-index: 999999; opacity: 0; pointer-events: none;
+            z-index: 9999; opacity: 0; pointer-events: none;
             transition: opacity 0.3s ease;
         }
         body.light-mode .db-loader-backdrop { background: rgba(241, 245, 249, 0.85); }
         .db-loader-backdrop.active { opacity: 1; pointer-events: auto; }
         .db-loader-card {
-            background: var(--card-bg);
+            background: linear-gradient(145deg, rgba(20,16,36,0.92), rgba(91,33,182,0.65));
             border: 1px solid var(--card-border);
             padding: 30px 40px; border-radius: 20px;
-            box-shadow: var(--shadow-fluid);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.18);
             display: flex; flex-direction: column; align-items: center; gap: 15px;
             text-align: center; max-width: 320px; width: 90%;
         }
@@ -532,7 +532,70 @@
             transition: width 0.1s linear;
         }
         .percent-badge { font-size: 18px; font-weight: 800; color: var(--theme-color); margin-top: -5px; display: none; }
-    </style>
+    
+        .realtime-status-bar{
+            position:fixed;
+            top:12px;
+            width:100%;
+            max-width:440px;
+            background:linear-gradient(90deg,#10b981,#059669);
+            color:#fff;
+            padding:10px 14px;
+            border-radius:14px;
+            font-size:12px;
+            font-weight:700;
+            z-index:9999;
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            box-shadow:0 8px 20px rgba(16,185,129,.25);
+            
+        }
+        .realtime-status-dot{
+            width:10px;
+            height:10px;
+            border-radius:50%;
+            background:#fff;
+            margin-right:8px;
+            display:inline-block;
+        }
+        @keyframes pulseRealtime{
+            0%{transform:scale(1)}
+            50%{transform:scale(1.01)}
+            100%{transform:scale(1)}
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        * {
+            will-change: auto !important;
+        }
+
+        .service-list,
+        .recap-list,
+        .reservation-list {
+            transform: translateZ(0);
+            -webkit-overflow-scrolling: touch;
+        }
+
+body.light-mode .container,
+body.light-mode .recap-container,
+body.light-mode .reservation-container,
+body.light-mode .db-loader-card{
+ background:#ffffff !important;
+ color:#111827 !important;
+}
+
+</style>
+
+<!-- PATCH: ONLINE SYNC PREPARED -->
+<script>
+window.ADZKIYA_ONLINE_PATCH=true;
+console.log("Adzkiya Online Patch Loaded");
+</script>
+
 </head>
 <body onload="initializeAppCore()">
 
@@ -547,6 +610,11 @@
         <div id="dbLoaderText" class="db-loader-text">Sinkronisasi Data...</div>
         <div id="dbLoaderSubtext" class="db-loader-subtext">Mohon jangan menutup aplikasi</div>
     </div>
+</div>
+
+<div class="realtime-status-bar">
+    <div><span class="realtime-status-dot"></span>Realtime Sinkron Google Spreadsheet</div>
+    <div id="liveRealtimeInfo">Menunggu reservasi...</div>
 </div>
 
 <div class="container">
@@ -592,8 +660,18 @@
     </div>
 
     <div class="form-group">
-        <label>Waktu & Jam Reservasi Treatment</label>
+        <label>Waktu Mulai Reservasi Treatment</label>
         <input type="datetime-local" id="waktuReservasi">
+    </div>
+
+    <div class="form-group">
+        <label>Waktu Selesai Reservasi Treatment</label>
+        <input type="datetime-local" id="waktuReservasiSelesai">
+    </div>
+
+    <div class="form-group admin-only">
+        <label>Fee Transportasi (Rp)</label>
+        <input type="number" id="feeTransportasi" placeholder="0" value="0" oninput="calculateLiveTotalBill()">
     </div>
 
     <div class="form-group admin-only">
@@ -665,11 +743,13 @@
 </div>
 
 <script>
+    // DEKLARASI VARIABEL GLOBAL
     let currentThemeHex = "#FF5A79";
     let isAdminMode = false;
+    let isSyncingRealtime = false;
     
     const ADMIN_PASSWORD = "Adzkiya2025";
-    const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbylnnFsU475r9NJHN-JzkYry54K-JhKAzshRVc2u-2SC8uL2JRVO-sKuszdugAP-KUpVw/exec";
+    const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz6IW84Qd12nL-aKMTj1s_EOxD2GJnhm5K1BFp2LIJqu90-YbYobxSJx-Dp6MuoiJ3VxQ/exec";
 
     const medicalServicesDataset = {
         "IBU": [
@@ -694,7 +774,9 @@
             { name: "Therapy Bapil", price: 80000 },
             { name: "Baby Haircut", price: 25000 },
             { name: "Newborn Care 3 Days", price: 255000 },
-            { name: "Newborn Care 5 Days", price: 425000 }
+            { name: "Newborn Care 5 Days", price: 425000 },
+            { name: "Infrared", price: 15000 },
+            { name: "Nebulizer", price: 20000 }
         ],
         "ANAK (KIDS)": [
             { name: "Sleepwell Massage (1-3 Th)", price: 50000 },
@@ -711,7 +793,90 @@
     let selectedServices = [];
     let base64LogoDataStream = ""; 
     let notifiedReservations = {};
+    let realtimeLastReservationId = 0;
 
+    // FUNGSI SINKRONISASI (FIXED & SECURED)
+    async function realtimeCloudSyncReservations() {
+        if(isSyncingRealtime) return;
+        isSyncingRealtime = true;
+
+        try {
+            const liveBar = document.getElementById('liveRealtimeInfo');
+            if(liveBar) liveBar.innerHTML = 'Sinkronisasi online aktif...';
+
+            const response = await safeFetchWithTimeout(
+                GOOGLE_APPS_SCRIPT_URL + '?action=pull&_=' + Date.now(),
+                { method: 'GET', cache: 'no-store' },
+                20000
+            );
+
+            const result = await response.json();
+            if (result.success && Array.isArray(result.data)) {
+                let localData = JSON.parse(localStorage.getItem("adzkiya_reservation_data") || "[]");
+                result.data.forEach(serverItem => {
+                    if (!localData.some(x => String(x.id) === String(serverItem.id))) {
+                        localData.unshift(serverItem);
+                        if (isAdminMode) showRealtimeReservationNotification(serverItem);
+                    }
+                });
+                localData.sort((a,b) => Number(b.id) - Number(a.id));
+                localStorage.setItem("adzkiya_reservation_data", JSON.stringify(localData));
+                if (isAdminMode) loadReservationRecords();
+            }
+            if(liveBar) liveBar.innerHTML = 'Online • ' + new Date().toLocaleTimeString('id-ID');
+        } catch(err) {
+            console.log("Realtime sync error:", err);
+            const liveBar = document.getElementById('liveRealtimeInfo');
+            if(liveBar) liveBar.innerHTML = 'Koneksi terputus';
+        } finally {
+            isSyncingRealtime = false;
+        }
+    }
+
+    function showRealtimeReservationNotification(item) {
+        const notifText = `Reservasi baru dari ${item.nama}`;
+        if ("Notification" in window && Notification.permission === "granted") {
+            new Notification("📥 Reservasi Baru Masuk", { body: notifText, icon: base64LogoDataStream || "" });
+        }
+
+        if (navigator.vibrate) {
+            navigator.vibrate([200,100,200]);
+        }
+
+        const toast = document.createElement('div');
+        toast.className = 'toast-notification';
+        toast.style.borderLeft = '5px solid #10b981';
+        toast.innerHTML = `
+            <button class="toast-close" onclick="this.parentElement.remove()">×</button>
+            <div class="toast-title" style="color:#10b981;">📥 RESERVASI BARU</div>
+            <div><b>${item.nama}</b> mengirim reservasi treatment secara online.</div>
+        `;
+
+        document.querySelectorAll('.toast-notification').forEach(x => {
+            if(document.querySelectorAll('.toast-notification').length > 3) x.remove();
+        });
+
+        document.body.appendChild(toast);
+        const liveBar = document.getElementById('liveRealtimeInfo');
+        if(liveBar) liveBar.innerHTML = 'Reservasi baru: <b>' + item.nama + '</b>';
+
+        setTimeout(() => { if (toast) toast.remove(); }, 10000);
+    }
+
+    async function safeFetchWithTimeout(url, options = {}, timeout = 15000) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeout);
+        try {
+            const response = await fetch(url, { ...options, signal: controller.signal });
+            clearTimeout(timeoutId);
+            return response;
+        } catch (err) {
+            clearTimeout(timeoutId);
+            throw err;
+        }
+    }
+
+    // ANIMATION & THEME UTILS
     function animatePercentageCounter(start, end, duration, onUpdate, onComplete) {
         const startTime = performance.now();
         function update(currentTime) {
@@ -719,26 +884,17 @@
             const progress = Math.min(elapsed / duration, 1);
             const value = Math.floor(start + progress * (end - start));
             onUpdate(value);
-            if (progress < 1) {
-                requestAnimationFrame(update);
-            } else if (onComplete) {
-                onComplete();
-            }
+            if (progress < 1) requestAnimationFrame(update);
+            else if (onComplete) onComplete();
         }
         requestAnimationFrame(update);
     }
 
     function hexToRgbComponents(hex) {
         hex = hex.replace(/^#/, '');
-        if (hex.length === 3) {
-            hex = hex.split('').map(c => c + c).join('');
-        }
+        if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
         let bigint = parseInt(hex, 16);
-        return {
-            r: (bigint >> 16) & 255,
-            g: (bigint >> 8) & 255,
-            b: bigint & 255
-        };
+        return { r: (bigint >> 16) & 255, g: (bigint >> 8) & 255, b: bigint & 255 };
     }
 
     function showDatabaseAnimationLoader(message, subtext = "Mohon tunggu sebentar...") {
@@ -746,12 +902,10 @@
         document.getElementById('dbLoaderSubtext').innerText = subtext;
         document.getElementById('dbLoaderSpinner').style.display = "block";
         document.getElementById('dbLoaderIcon').style.display = "none";
-        
         document.getElementById('dbPercentBadge').style.display = "block";
         document.getElementById('dbPercentBadge').innerText = "0%";
         document.getElementById('progressBarContainer').style.display = "block";
         document.getElementById('progressBarFill').style.width = "0%";
-        
         document.getElementById('dbLoaderComponent').classList.add('active');
     }
 
@@ -792,9 +946,7 @@
         element.classList.add('active');
     }
 
-    function toggleUIVisualMode() {
-        document.body.classList.toggle('light-mode');
-    }
+    function toggleUIVisualMode() { document.body.classList.toggle('light-mode'); }
 
     function toggleUserRoleMode() {
         const btn = document.getElementById('roleToggleBtn');
@@ -822,10 +974,13 @@
             btn.classList.remove('admin-active');
             btnKirim.style.display = "block";
             document.getElementById('diskonHarga').value = "0";
+            const feeTransport = document.getElementById('feeTransportasi');
+            if (feeTransport) feeTransport.value = "0";
             calculateLiveTotalBill();
         }
     }
 
+    // INTERFACE CORE DYNAMIC LAYER
     function initializeAppCore() {
         const tabsContainer = document.getElementById('categoryTabsLayout');
         const serviceContainer = document.getElementById('serviceContainer');
@@ -853,17 +1008,26 @@
                 
                 const chk = document.createElement('input');
                 chk.type = 'checkbox';
-                chk.onchange = () => toggleServiceSelection(srv, category, chk, item);
                 
                 const label = document.createElement('span');
                 label.innerText = `${srv.name} (Rp ${srv.price.toLocaleString('id-ID')})`;
+
+                const qtyInput = document.createElement('input');
+                qtyInput.type = 'number';
+                qtyInput.min = '1';
+                qtyInput.value = '1';
+                qtyInput.style.cssText = 'width:58px;margin-left:auto;padding:4px 6px;border-radius:6px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text-main);';
+                
+                chk.onchange = () => toggleServiceSelection(srv, category, chk, item, qtyInput);
+                qtyInput.oninput = () => { if (chk.checked) toggleServiceSelection(srv, category, chk, item, qtyInput); };
                 
                 item.appendChild(chk);
                 item.appendChild(label);
+                item.appendChild(qtyInput);
                 item.onclick = (e) => {
-                    if (e.target !== chk) {
+                    if (e.target !== chk && e.target !== qtyInput) {
                         chk.checked = !chk.checked;
-                        toggleServiceSelection(srv, category, chk, item);
+                        toggleServiceSelection(srv, category, chk, item, qtyInput);
                     }
                 };
                 pane.appendChild(item);
@@ -881,9 +1045,7 @@
             uiWatermark.style.display = "block";
             
             const uiHeaderLogo = document.getElementById('uiHeaderLogoView');
-            if (uiHeaderLogo) {
-                uiHeaderLogo.src = base64LogoDataStream;
-            }
+            if (uiHeaderLogo) uiHeaderLogo.src = base64LogoDataStream;
         }
         
         loadReservationRecords();
@@ -892,13 +1054,33 @@
         if ("Notification" in window && Notification.permission === "default") {
             Notification.requestPermission();
         }
+        
         setInterval(checkUpcomingReservationsEngine, 20000);
+        setInterval(realtimeCloudSyncReservations, 10000);
+        realtimeCloudSyncReservations();
+
+        window.addEventListener('focus', () => { if(!isSyncingRealtime) realtimeCloudSyncReservations(); });
+        window.addEventListener('online', () => realtimeCloudSyncReservations());
+        window.addEventListener('online', async () => {
+            try{
+                const q = JSON.parse(localStorage.getItem('offlineQueue') || '[]');
+                for(const item of q){
+                    try{
+                        await safeFetchWithTimeout(GOOGLE_APPS_SCRIPT_URL,{
+                            method:'POST',
+                            headers:{'Content-Type':'text/plain;charset=utf-8'},
+                            body: JSON.stringify({action:'saveReservation',data:item})
+                        },25000);
+                    }catch(e){}
+                }
+                localStorage.removeItem('offlineQueue');
+            }catch(e){}
+        });
     }
 
     function switchCategoryTab(categoryId, element) {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         document.querySelectorAll('.menu-pane').forEach(p => p.classList.remove('active'));
-        
         element.classList.add('active');
         document.getElementById(`pane-${categoryId}`).classList.add('active');
         document.getElementById('serviceContainer').scrollTop = 0;
@@ -906,19 +1088,15 @@
 
     function scrollServiceList(direction) {
         const container = document.getElementById('serviceContainer');
-        if (direction === 'up') {
-            container.scrollBy({ top: -45, behavior: 'smooth' });
-        } else {
-            container.scrollBy({ top: 45, behavior: 'smooth' });
-        }
+        container.scrollBy({ top: direction === 'up' ? -45 : 45, behavior: 'smooth' });
     }
 
-    function toggleServiceSelection(srv, category, chk, itemElement) {
+    function toggleServiceSelection(srv, category, chk, itemElement, qtyInput) {
+        const qty = Math.max(1, parseInt(qtyInput?.value) || 1);
         if (chk.checked) {
             itemElement.classList.add('selected');
-            if (!selectedServices.some(s => s.name === srv.name)) {
-                selectedServices.push({ name: srv.name, price: srv.price, kategori: category });
-            }
+            selectedServices = selectedServices.filter(s => s.name !== srv.name);
+            selectedServices.push({ name: srv.name, price: srv.price, kategori: category, qty: qty, totalPrice: srv.price * qty });
         } else {
             itemElement.classList.remove('selected');
             selectedServices = selectedServices.filter(s => s.name !== srv.name);
@@ -927,9 +1105,10 @@
     }
 
     function calculateLiveTotalBill() {
-        let subtotal = selectedServices.reduce((sum, s) => sum + s.price, 0);
+        let subtotal = selectedServices.reduce((sum, s) => sum + (s.totalPrice || s.price), 0);
         let diskon = parseInt(document.getElementById('diskonHarga').value) || 0;
-        let finalTotal = Math.max(0, subtotal - diskon);
+        const transportasi = parseInt(document.getElementById('feeTransportasi')?.value) || 0;
+        let finalTotal = Math.max(0, subtotal + transportasi - diskon);
         document.getElementById('liveTotalDisplay').innerText = `Rp ${finalTotal.toLocaleString('id-ID')}`;
     }
 
@@ -939,8 +1118,9 @@
         document.getElementById('alamatPasien').value = "";
         document.getElementById('waktuReservasi').value = "";
         document.getElementById('diskonHarga').value = "0";
+        const feeTransport = document.getElementById('feeTransportasi');
+        if (feeTransport) feeTransport.value = "0";
         selectedServices = [];
-        
         document.querySelectorAll('.service-item input[type="checkbox"]').forEach(chk => chk.checked = false);
         document.querySelectorAll('.service-item').forEach(item => item.classList.remove('selected'));
         calculateLiveTotalBill();
@@ -952,35 +1132,31 @@
             reader.onload = function(e) {
                 base64LogoDataStream = e.target.result;
                 localStorage.setItem("adzkiya_logo_stream", base64LogoDataStream);
-                
-                const uiWatermark = document.getElementById('uiWatermarkView');
-                uiWatermark.src = base64LogoDataStream;
-                uiWatermark.style.display = "block";
-                
-                const uiHeaderLogo = document.getElementById('uiHeaderLogoView');
-                if (uiHeaderLogo) {
-                    uiHeaderLogo.src = base64LogoDataStream;
-                }
-                
+                document.getElementById('uiWatermarkView').src = base64LogoDataStream;
+                document.getElementById('uiWatermarkView').style.display = "block";
+                if (document.getElementById('uiHeaderLogoView')) document.getElementById('uiHeaderLogoView').src = base64LogoDataStream;
                 alert("✓ Logo berhasil diunggah dan disimpan ke sistem.");
             };
             reader.readAsDataURL(input.files[0]);
         }
     }
 
+    // SYSTEM RESERVATION ACTION HANDLER
     function sendReservationRequest() {
         const nama = document.getElementById('namaPasien').value.trim();
         const telp = document.getElementById('nomorHp').value.trim();
         const alamat = document.getElementById('alamatPasien').value.trim();
         const waktuRaw = document.getElementById('waktuReservasi').value;
+        const waktuSelesai = document.getElementById('waktuReservasiSelesai').value;
         const diskon = parseInt(document.getElementById('diskonHarga').value) || 0;
+        const feeTransportasi = parseInt(document.getElementById('feeTransportasi').value) || 0;
         
         if (!nama) { alert("Nama Pasien wajib diisi."); return; }
         if (!waktuRaw) { alert("Waktu & Jam Reservasi harus diisi."); return; }
         if (selectedServices.length === 0) { alert("Silakan pilih minimal satu layanan treatment."); return; }
         
-        let totalLayanan = selectedServices.reduce((sum, s) => sum + s.price, 0);
-        let totalAkhir = Math.max(0, totalLayanan - diskon);
+        let totalLayanan = selectedServices.reduce((sum, s) => sum + (s.totalPrice || s.price), 0);
+        let totalAkhir = Math.max(0, totalLayanan + feeTransportasi - diskon);
         
         const rawServicesStructured = JSON.parse(JSON.stringify(selectedServices));
         const daftarLayananText = selectedServices.map(s => s.name).join(", ");
@@ -990,24 +1166,39 @@
         const tanggalLengkap = now.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
         
         const reservasiBaru = {
-            id: Date.now(),
-            nama: nama,
-            telp: telp || "-",
-            alamat: alamat || "-",
-            waktuISO: waktuRaw,
-            layanan: daftarLayananText,
-            rawServices: rawServicesStructured,
-            subtotal: totalLayanan,
-            diskon: diskon,
-            total: totalAkhir,
-            tanggal: tanggalLengkap,
-            kelompokBulan: keyBulan
+            id: Date.now(), nama: nama, telp: telp || "-", alamat: alamat || "-",
+            waktuISO: waktuRaw, waktuSelesaiISO: waktuSelesai || waktuRaw,
+            feeTransportasi: feeTransportasi, layanan: daftarLayananText,
+            rawServices: rawServicesStructured, subtotal: totalLayanan,
+            diskon: diskon, total: totalAkhir, tanggal: tanggalLengkap, kelompokBulan: keyBulan
         };
 
         let dataReservasi = localStorage.getItem("adzkiya_reservation_data");
         dataReservasi = dataReservasi ? JSON.parse(dataReservasi) : [];
         dataReservasi.unshift(reservasiBaru);
         localStorage.setItem("adzkiya_reservation_data", JSON.stringify(dataReservasi));
+
+        showDatabaseAnimationLoader('Mengirim Reservasi Online', 'Sinkronisasi ke Google Spreadsheet...');
+
+        safeFetchWithTimeout(GOOGLE_APPS_SCRIPT_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "saveReservation", data: reservasiBaru })
+        }, 25000)
+        .then(res => res.json())
+        .then(() => {
+            endDatabaseAnimationLoader(true, 'Reservasi berhasil terkirim online');
+            realtimeCloudSyncReservations();
+        })
+        .catch(err => {
+            console.log("Cloud reservation sync failed:", err);
+            try{
+                let offlineQueue = JSON.parse(localStorage.getItem('offlineQueue') || '[]');
+                offlineQueue.push(reservasiBaru);
+                localStorage.setItem('offlineQueue', JSON.stringify(offlineQueue));
+            }catch(e){}
+            endDatabaseAnimationLoader(true, 'Reservasi tersimpan lokal');
+        });
         
         alert("✨ Reservasi Anda berhasil dikirim! Silakan hubungi Admin untuk persetujuan (ACC).");
         resetFormInputs();
@@ -1039,10 +1230,7 @@
     function triggerSystemNotificationAlert(item, sisaMenit) {
         const pesanNotif = `Halo, jadwal treatment "${item.layanan}" atas nama ${item.nama} akan dimulai dalam ${sisaMenit} menit lagi!`;
         if ("Notification" in window && Notification.permission === "granted") {
-            new Notification("⏰ Pengingat Reservasi Adzkiya", {
-                body: pesanNotif,
-                icon: base64LogoDataStream || ""
-            });
+            new Notification("⏰ Pengingat Reservasi Adzkiya", { body: pesanNotif, icon: base64LogoDataStream || "" });
         }
         
         const toast = document.createElement('div');
@@ -1056,6 +1244,7 @@
         setTimeout(() => { if(toast) toast.remove(); }, 12000);
     }
 
+    // RESERVATION DATA RENDER VIEWS
     function loadReservationRecords() {
         const container = document.getElementById('reservationListContainer');
         if (!container) return;
@@ -1074,11 +1263,12 @@
             card.className = "reservation-item";
             
             const formattedWaktu = new Date(item.waktuISO).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+            const formattedSelesai = item.waktuSelesaiISO ? new Date(item.waktuSelesaiISO).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : formattedWaktu;
             
             card.innerHTML = `
                 <div class="name">${item.nama}</div>
                 <div class="details">📱 HP: ${item.telp} | 📍 Alamat: ${item.alamat}</div>
-                <div class="details" style="color:var(--theme-color); font-weight:700;">📅 Jadwal: ${formattedWaktu}</div>
+                <div class="details" style="color:var(--theme-color); font-weight:700;">📅 Jadwal: ${formattedWaktu} s/d ${formattedSelesai}</div>
                 <div class="details" style="border-top:1px dashed rgba(255,255,255,0.1); margin-top:5px; padding-top:5px;">📋 Layanan: ${item.layanan}</div>
                 <div class="price">Rp ${item.total.toLocaleString('id-ID')}</div>
                 <div class="reservation-actions-panel">
@@ -1101,7 +1291,7 @@
         if (!editModal) {
             editModal = document.createElement('div');
             editModal.id = 'adzkiyaReservationEditModalElement';
-            editModal.style = "position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:99999;padding:20px;box-sizing:border-box;";
+            editModal.style = "position:fixed;top:12px;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:99999;padding:20px;box-sizing:border-box;";
             document.body.appendChild(editModal);
         }
 
@@ -1109,33 +1299,31 @@
 
         editModal.innerHTML = `
             <div style="background-color:#ffffff !important;color:#0f172a !important;width:100%;max-width:400px;border-radius:12px;padding:20px;box-sizing:border-box;box-shadow:0 10px 25px rgba(0,0,0,0.3);font-family:sans-serif;">
-                <h3 style="margin-top:0;color:#0f172a !important;border-bottom:2px solid #e2e8f0;padding-bottom:10px;display:flex;align-items:center;gap:8px;font-size:18px;">✏️ Edit Kwitansi Reservasi</h3>
-                
+                <h3 style="margin-top:12px;color:#0f172a !important;border-bottom:2px solid #e2e8f0;padding-bottom:10px;display:flex;align-items:center;gap:8px;font-size:18px;">✏️ Edit Kwitansi Reservasi</h3>
                 <div style="margin-bottom:12px;">
                     <label style="display:block;font-size:12px;font-weight:bold;color:#475569 !important;margin-bottom:4px;">Nama Pasien</label>
                     <input type="text" id="editResNama" value="${item.nama}" style="width:100%;padding:10px;border:2px solid #cbd5e1;border-radius:6px;box-sizing:border-box;background-color:#ffffff !important;color:#0f172a !important;font-size:14px;font-weight:600;">
                 </div>
-                
                 <div style="margin-bottom:12px;">
                     <label style="display:block;font-size:12px;font-weight:bold;color:#475569 !important;margin-bottom:4px;">No. Telepon / HP</label>
                     <input type="text" id="editResTelp" value="${item.telp || ''}" style="width:100%;padding:10px;border:2px solid #cbd5e1;border-radius:6px;box-sizing:border-box;background-color:#ffffff !important;color:#0f172a !important;font-size:14px;font-weight:600;">
                 </div>
-
                 <div style="margin-bottom:12px;">
                     <label style="display:block;font-size:12px;font-weight:bold;color:#475569 !important;margin-bottom:4px;">Alamat Pasien</label>
                     <input type="text" id="editResAlamat" value="${item.alamat || ''}" style="width:100%;padding:10px;border:2px solid #cbd5e1;border-radius:6px;box-sizing:border-box;background-color:#ffffff !important;color:#0f172a !important;font-size:14px;font-weight:600;">
                 </div>
-
                 <div style="margin-bottom:12px; background:#f8fafc; padding:8px; border-radius:6px; border:1px solid #e2e8f0;">
                     <span style="font-size:11px; font-weight:bold; color:#64748b;">Subtotal Layanan Terpilih:</span>
                     <div style="font-size:15px; font-weight:800; color:#0f172a;">Rp ${currentSubtotal.toLocaleString('id-ID')}</div>
                 </div>
-
+                <div style="margin-bottom:12px;">
+                    <label style="display:block;font-size:12px;font-weight:bold;color:#475569 !important;margin-bottom:4px;">Fee Transportasi (Rp)</label>
+                    <input type="number" id="editResTransport" value="${item.feeTransportasi || 0}" style="width:100%;padding:10px;border:2px solid #cbd5e1;border-radius:6px;box-sizing:border-box;background-color:#ffffff !important;color:#0f172a !important;font-size:14px;font-weight:800;">
+                </div>
                 <div style="margin-bottom:16px;">
                     <label style="display:block;font-size:12px;font-weight:bold;color:#475569 !important;margin-bottom:4px;">Diskon Harga Baru (Rp)</label>
                     <input type="number" id="editResDiskon" value="${item.diskon || 0}" style="width:100%;padding:10px;border:2px solid #cbd5e1;border-radius:6px;box-sizing:border-box;background-color:#ffffff !important;color:#0f172a !important;font-size:14px;font-weight:800;">
                 </div>
-
                 <div style="display:flex;gap:8px;justify-content:flex-end;">
                     <button onclick="document.getElementById('adzkiyaReservationEditModalElement').remove()" style="padding:10px 14px;border:1px solid #cbd5e1;background:#f1f5f9;color:#475569;border-radius:6px;font-weight:bold;cursor:pointer;font-size:13px;">Batal</button>
                     <button onclick="saveEditedReservationChangesValue(${item.id}, ${currentSubtotal})" style="padding:10px 16px;border:none;background:#7c3aed;color:#ffffff;border-radius:6px;font-weight:bold;cursor:pointer;font-size:13px;box-shadow:0 4px 6px rgba(124,58,237,0.2);">Simpan Perubahan</button>
@@ -1149,28 +1337,25 @@
         const inputTelp = document.getElementById('editResTelp').value.trim();
         const inputAlamat = document.getElementById('editResAlamat').value.trim();
         const inputDiskon = parseInt(document.getElementById('editResDiskon').value) || 0;
+        const inputTransport = parseInt(document.getElementById('editResTransport').value) || 0;
 
-        if (!inputNama) {
-            alert("Nama pasien tidak boleh dikosongkan!");
-            return;
-        }
+        if (!inputNama) { alert("Nama pasien tidak boleh dikosongkan!"); return; }
 
         let dataReservasi = JSON.parse(localStorage.getItem("adzkiya_reservation_data") || "[]");
         let idx = dataReservasi.findIndex(x => x.id === id);
         if (idx === -1) return;
 
-        let finalTotalValue = Math.max(0, subtotalValue - inputDiskon);
-
+        let finalTotalValue = Math.max(0, subtotalValue + inputTransport - inputDiskon);
         dataReservasi[idx].nama = inputNama;
         dataReservasi[idx].telp = inputTelp || "-";
         dataReservasi[idx].alamat = inputAlamat || "-";
         dataReservasi[idx].subtotal = subtotalValue;
+        dataReservasi[idx].feeTransportasi = inputTransport;
         dataReservasi[idx].diskon = inputDiskon;
         dataReservasi[idx].total = finalTotalValue;
 
         localStorage.setItem("adzkiya_reservation_data", JSON.stringify(dataReservasi));
         document.getElementById('adzkiyaReservationEditModalElement').remove();
-        
         alert("✓ Kwitansi Antrean Reservasi berhasil diperbarui!");
         loadReservationRecords();
     }
@@ -1180,7 +1365,6 @@
         dataReservasi = dataReservasi ? JSON.parse(dataReservasi) : [];
         const item = dataReservasi.find(x => x.id === id);
         if (!item) return;
-        
         executePdfInvoiceGenerationEngine(item, "KWITANSI ELEKTRONIK");
     }
 
@@ -1213,6 +1397,7 @@
         loadReservationRecords();
     }
 
+    // GENERAL LEDGER DATA RECAP LAYER
     function loadRecapRecords() {
         const container = document.getElementById('recapListContainer');
         if (!container) return;
@@ -1220,7 +1405,6 @@
         
         let dataRekap = localStorage.getItem("adzkiya_recap_data");
         dataRekap = dataRekap ? JSON.parse(dataRekap) : [];
-        
         calculateMonthlyRevenueReport(dataRekap);
         
         if (dataRekap.length === 0) {
@@ -1246,11 +1430,12 @@
                 const card = document.createElement('div');
                 card.className = "recap-item";
                 const formattedWaktu = new Date(item.waktuISO).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+                const formattedSelesai = item.waktuSelesaiISO ? new Date(item.waktuSelesaiISO).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : formattedWaktu;
                 
                 card.innerHTML = `
                     <div class="name">${item.nama}</div>
                     <div class="details">📱 ${item.telp} | 📍 ${item.alamat}</div>
-                    <div class="details" style="color:var(--text-main); font-weight:600;">⏰ Treatment: ${formattedWaktu}</div>
+                    <div class="details" style="color:var(--text-main); font-weight:600;">⏰ Treatment: ${formattedWaktu} s/d ${formattedSelesai}</div>
                     <div class="details" style="font-size:10px; color:var(--text-sub); border-top:1px dashed rgba(255,255,255,0.06); margin-top:4px; padding-top:4px;">✨ ${item.layanan}</div>
                     <div class="price">Rp ${item.total.toLocaleString('id-ID')}</div>
                     <button class="btn-item-action btn-reprint" onclick="reprintInvoicePDFDataDirect(${item.id})" title="Cetak Ulang Kwitansi">🖨️</button>
@@ -1271,7 +1456,7 @@
         if (!editModal) {
             editModal = document.createElement('div');
             editModal.id = 'adzkiyaEditModalElement';
-            editModal.style = "position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:99999;padding:20px;box-sizing:border-box;";
+            editModal.style = "position:fixed;top:12px;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:99999;padding:20px;box-sizing:border-box;";
             document.body.appendChild(editModal);
         }
 
@@ -1279,33 +1464,31 @@
 
         editModal.innerHTML = `
             <div style="background-color:#ffffff !important;color:#0f172a !important;width:100%;max-width:400px;border-radius:12px;padding:20px;box-sizing:border-box;box-shadow:0 10px 25px rgba(0,0,0,0.3);font-family:sans-serif;">
-                <h3 style="margin-top:0;color:#0f172a !important;border-bottom:2px solid #e2e8f0;padding-bottom:10px;display:flex;align-items:center;gap:8px;font-size:18px;">✏️ Edit Kwitansi & Diskon</h3>
-                
+                <h3 style="margin-top:12px;color:#0f172a !important;border-bottom:2px solid #e2e8f0;padding-bottom:10px;display:flex;align-items:center;gap:8px;font-size:18px;">✏️ Edit Kwitansi & Diskon</h3>
                 <div style="margin-bottom:12px;">
                     <label style="display:block;font-size:12px;font-weight:bold;color:#475569 !important;margin-bottom:4px;">Nama Pasien</label>
                     <input type="text" id="editFieldNama" value="${item.nama}" style="width:100%;padding:10px;border:2px solid #cbd5e1;border-radius:6px;box-sizing:border-box;background-color:#ffffff !important;color:#0f172a !important;font-size:14px;font-weight:600;">
                 </div>
-                
                 <div style="margin-bottom:12px;">
                     <label style="display:block;font-size:12px;font-weight:bold;color:#475569 !important;margin-bottom:4px;">No. Telepon / HP</label>
                     <input type="text" id="editFieldTelp" value="${item.telp || ''}" style="width:100%;padding:10px;border:2px solid #cbd5e1;border-radius:6px;box-sizing:border-box;background-color:#ffffff !important;color:#0f172a !important;font-size:14px;font-weight:600;">
                 </div>
-
                 <div style="margin-bottom:12px;">
                     <label style="display:block;font-size:12px;font-weight:bold;color:#475569 !important;margin-bottom:4px;">Alamat Pasien</label>
                     <input type="text" id="editFieldAlamat" value="${item.alamat || ''}" style="width:100%;padding:10px;border:2px solid #cbd5e1;border-radius:6px;box-sizing:border-box;background-color:#ffffff !important;color:#0f172a !important;font-size:14px;font-weight:600;">
                 </div>
-
                 <div style="margin-bottom:12px; background:#f8fafc; padding:8px; border-radius:6px; border:1px solid #e2e8f0;">
                     <span style="font-size:11px; font-weight:bold; color:#64748b;">Subtotal Layanan Terpilih:</span>
                     <div style="font-size:15px; font-weight:800; color:#0f172a;">Rp ${currentSubtotal.toLocaleString('id-ID')}</div>
                 </div>
-
+                <div style="margin-bottom:12px;">
+                    <label style="display:block;font-size:12px;font-weight:bold;color:#475569 !important;margin-bottom:4px;">Fee Transportasi (Rp)</label>
+                    <input type="number" id="editFieldTransport" value="${item.feeTransportasi || 0}" style="width:100%;padding:10px;border:2px solid #cbd5e1;border-radius:6px;box-sizing:border-box;background-color:#ffffff !important;color:#0f172a !important;font-size:14px;font-weight:800;">
+                </div>
                 <div style="margin-bottom:16px;">
                     <label style="display:block;font-size:12px;font-weight:bold;color:#475569 !important;margin-bottom:4px;">Diskon Harga Baru (Rp)</label>
                     <input type="number" id="editFieldDiskon" value="${item.diskon || 0}" style="width:100%;padding:10px;border:2px solid #cbd5e1;border-radius:6px;box-sizing:border-box;background-color:#ffffff !important;color:#0f172a !important;font-size:14px;font-weight:800;">
                 </div>
-
                 <div style="display:flex;gap:8px;justify-content:flex-end;">
                     <button onclick="document.getElementById('adzkiyaEditModalElement').remove()" style="padding:10px 14px;border:1px solid #cbd5e1;background:#f1f5f9;color:#475569;border-radius:6px;font-weight:bold;cursor:pointer;font-size:13px;">Batal</button>
                     <button onclick="saveEditedRecapChangesValue(${item.id}, ${currentSubtotal})" style="padding:10px 16px;border:none;background:#7c3aed;color:#ffffff;border-radius:6px;font-weight:bold;cursor:pointer;font-size:13px;box-shadow:0 4px 6px rgba(124,58,237,0.2);">Simpan Perubahan</button>
@@ -1319,28 +1502,25 @@
         const inputTelp = document.getElementById('editFieldTelp').value.trim();
         const inputAlamat = document.getElementById('editFieldAlamat').value.trim();
         const inputDiskon = parseInt(document.getElementById('editFieldDiskon').value) || 0;
+        const inputTransport = parseInt(document.getElementById('editFieldTransport').value) || 0;
 
-        if (!inputNama) {
-            alert("Nama pasien tidak boleh dikosongkan!");
-            return;
-        }
+        if (!inputNama) { alert("Nama pasien tidak boleh dikosongkan!"); return; }
 
         let dataRekap = JSON.parse(localStorage.getItem("adzkiya_recap_data") || "[]");
         let idx = dataRekap.findIndex(x => x.id === id);
         if (idx === -1) return;
 
-        let finalTotalValue = Math.max(0, subtotalValue - inputDiskon);
-
+        let finalTotalValue = Math.max(0, subtotalValue + inputTransport - inputDiskon);
         dataRekap[idx].nama = inputNama;
         dataRekap[idx].telp = inputTelp || "-";
         dataRekap[idx].alamat = inputAlamat || "-";
         dataRekap[idx].subtotal = subtotalValue;
+        dataRekap[idx].feeTransportasi = inputTransport;
         dataRekap[idx].diskon = inputDiskon;
         dataRekap[idx].total = finalTotalValue;
 
         localStorage.setItem("adzkiya_recap_data", JSON.stringify(dataRekap));
         document.getElementById('adzkiyaEditModalElement').remove();
-        
         alert("✓ Data rekapan dan nilai diskon berhasil diperbarui!");
         loadRecapRecords();
     }
@@ -1376,7 +1556,6 @@
         if (!confirm("Apakah Anda yakin ingin menghapus data rekapan transaksi ini secara permanen?")) return;
         let dataRekap = localStorage.getItem("adzkiya_recap_data");
         dataRekap = dataRekap ? JSON.parse(dataRekap) : [];
-        
         dataRekap = dataRekap.filter(x => x.id !== id);
         localStorage.setItem("adzkiya_recap_data", JSON.stringify(dataRekap));
         loadRecapRecords();
@@ -1393,14 +1572,16 @@
         const telp = document.getElementById('nomorHp').value.trim();
         const alamat = document.getElementById('alamatPasien').value.trim();
         const waktuRaw = document.getElementById('waktuReservasi').value;
+        const waktuSelesai = document.getElementById('waktuReservasiSelesai').value;
         const diskon = parseInt(document.getElementById('diskonHarga').value) || 0;
+        const feeTransportasi = parseInt(document.getElementById('feeTransportasi').value) || 0;
         
         if (!nama) { alert("Nama Pasien wajib diisi."); return; }
         if (!waktuRaw) { alert("Waktu & Jam wajib ditentukan."); return; }
         if (selectedServices.length === 0) { alert("Pilih minimal satu layanan."); return; }
         
-        let totalLayanan = selectedServices.reduce((sum, s) => sum + s.price, 0);
-        let totalAkhir = Math.max(0, totalLayanan - diskon);
+        let totalLayanan = selectedServices.reduce((sum, s) => sum + (s.totalPrice || s.price), 0);
+        let totalAkhir = Math.max(0, totalLayanan + feeTransportasi - diskon);
         
         const rawServicesStructured = JSON.parse(JSON.stringify(selectedServices));
         const daftarLayananText = selectedServices.map(s => s.name).join(", ");
@@ -1410,18 +1591,11 @@
         const tanggalLengkap = now.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
         
         const itemLangsung = {
-            id: Date.now(),
-            nama: nama,
-            telp: telp || "-",
-            alamat: alamat || "-",
-            waktuISO: waktuRaw,
-            layanan: daftarLayananText,
-            rawServices: rawServicesStructured,
-            subtotal: totalLayanan,
-            diskon: diskon,
-            total: totalAkhir,
-            tanggal: tanggalLengkap,
-            kelompokBulan: keyBulan
+            id: Date.now(), nama: nama, telp: telp || "-", alamat: alamat || "-",
+            waktuISO: waktuRaw, waktuSelesaiISO: waktuSelesai || waktuRaw,
+            feeTransportasi: feeTransportasi, layanan: daftarLayananText,
+            rawServices: rawServicesStructured, subtotal: totalLayanan,
+            diskon: diskon, total: totalAkhir, tanggal: tanggalLengkap, kelompokBulan: keyBulan
         };
 
         let dataRekap = localStorage.getItem("adzkiya_recap_data");
@@ -1434,9 +1608,9 @@
         loadRecapRecords();
     }
 
+    // BACKUP & RESTORE LAYER (OFFLINE / CLOUD SECURITY PROTECTION)
     function backupDatabaseToJSON() {
         showDatabaseAnimationLoader("Enkripsi Data Sistem...", "Mengemas paket database arsip offline...");
-        
         const backupPackage = {
             reservations: JSON.parse(localStorage.getItem("adzkiya_reservation_data") || "[]"),
             recap: JSON.parse(localStorage.getItem("adzkiya_recap_data") || "[]"),
@@ -1458,13 +1632,16 @@
         );
     }
 
-    function triggerImportFileInput() {
-        document.getElementById('importFileSource').click();
-    }
+    function triggerImportFileInput() { document.getElementById('importFileSource').click(); }
+
+    document.write(`
+        <div style="display:none;">
+            <input type="file" id="importFileSource" accept=".json" onchange="importDatabaseFromJSON(this)">
+        </div>
+    `);
 
     function importDatabaseFromJSON(input) {
         if (!input.files || input.files[0] === undefined) return;
-        
         showDatabaseAnimationLoader("Membaca Berkas File...", "Menganalisis integritas data objek...");
         const file = input.files[0];
         const reader = new FileReader();
@@ -1481,14 +1658,9 @@
                             
                             if (importedObj.savedLogo) {
                                 base64LogoDataStream = importedObj.savedLogo;
-                                const uiWatermark = document.getElementById('uiWatermarkView');
-                                uiWatermark.src = base64LogoDataStream;
-                                uiWatermark.style.display = "block";
-                                
-                                const uiHeaderLogo = document.getElementById('uiHeaderLogoView');
-                                if (uiHeaderLogo) {
-                                    uiHeaderLogo.src = base64LogoDataStream;
-                                }
+                                document.getElementById('uiWatermarkView').src = base64LogoDataStream;
+                                document.getElementById('uiWatermarkView').style.display = "block";
+                                if (document.getElementById('uiHeaderLogoView')) document.getElementById('uiHeaderLogoView').src = base64LogoDataStream;
                             }
                             
                             endDatabaseAnimationLoader(true, "Restorasi data offline berhasil!", () => {
@@ -1519,7 +1691,6 @@
 
         if (actionType === 'backup') {
             if (!confirm("Apakah Anda yakin ingin mencadangkan (Backup) seluruh data lokal ke Google Drive? Data lama di Drive akan diperbarui.")) return;
-            
             showDatabaseAnimationLoader("Menyiapkan Berkas...", "Enkripsi objek data riwayat...");
             
             const backupPackage = {
@@ -1531,20 +1702,23 @@
             animatePercentageCounter(0, 65, 800, (v) => updateLoaderPercentage(v), () => {
                 document.getElementById('dbLoaderText').innerText = "Mengirim ke Google Drive...";
                 
-                fetch(GOOGLE_APPS_SCRIPT_URL, {
+                safeFetchWithTimeout(GOOGLE_APPS_SCRIPT_URL, {
                     method: "POST",
-                    mode: "no-cors",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ action: "backup", data: backupPackage })
                 })
-                .then(() => {
+                .then(async(response) => {
+                    let result = {};
+                    try { result = await response.json(); } catch(e) {}
+                    if (response.ok === false || result.success === false) throw new Error("Backup gagal");
+                    
                     animatePercentageCounter(65, 100, 500, (v) => updateLoaderPercentage(v), () => {
                         endDatabaseAnimationLoader(true, "Backup Online Berhasil!", () => {
                             alert("✓ Data berhasil dicadangkan ke Google Drive Anda.");
                         });
                     });
                 })
-                .catch(err => {
+                .catch(() => {
                     endDatabaseAnimationLoader(false, "Gagal terhubung ke Cloud server.");
                     alert("✕ Terjadi kesalahan koneksi saat melakukan backup.");
                 });
@@ -1552,7 +1726,6 @@
 
         } else if (actionType === 'restore') {
             if (!confirm("PERINGATAN! Fitur Restore akan mengunduh data dari Google Drive dan menggantikan seluruh data saat ini. Lanjutkan?")) return;
-            
             showDatabaseAnimationLoader("Menghubungkan ke Cloud...", "Mengunduh arsip data terakhir...");
             
             let urlWithAction = GOOGLE_APPS_SCRIPT_URL + (GOOGLE_APPS_SCRIPT_URL.includes("?") ? "&" : "?") + "action=restore";
@@ -1564,94 +1737,44 @@
             })
             .then(res => {
                 document.getElementById('dbLoaderText').innerText = "Menganalisis Integritas Data...";
-                
                 let detectedReservations = [];
                 let detectedRecap = [];
                 let detectedLogo = "";
 
-                let targetObj = res;
-                if (res && res.data) {
-                    targetObj = res.data;
-                }
+                let targetObj = res && res.data ? res.data : res;
+                if (targetObj.reservations && Array.isArray(targetObj.reservations)) detectedReservations = targetObj.reservations;
+                if (targetObj.recap && Array.isArray(targetObj.recap)) detectedRecap = targetObj.recap;
+                if (targetObj.savedLogo) detectedLogo = targetObj.savedLogo;
 
-                if (targetObj.reservations && Array.isArray(targetObj.reservations)) {
-                    detectedReservations = targetObj.reservations;
-                }
-                if (targetObj.recap && Array.isArray(targetObj.recap)) {
-                    detectedRecap = targetObj.recap;
-                }
-                if (targetObj.savedLogo) {
-                    detectedLogo = targetObj.savedLogo;
-                }
-
-                if (detectedReservations.length === 0 && detectedRecap.length === 0) {
-                    function harvestArrays(obj) {
-                        if (!obj || typeof obj !== 'object') return;
-                        if (Array.isArray(obj)) {
-                            if (obj.length > 0) {
-                                let sample = obj[0];
-                                if (sample && typeof sample === 'object' && !Array.isArray(sample)) {
-                                    if ('kelompokBulan' in sample || 'layanan' in sample || 'total' in sample || 'subtotal' in sample) {
-                                        detectedRecap = obj;
-                                    } else if ('waktuISO' in sample || 'kategori' in sample || 'waktuReservasi' in sample || 'namaPasien' in sample || 'nama' in sample) {
-                                        if (!detectedReservations.length) detectedReservations = obj;
-                                    }
-                                } else if (Array.isArray(sample) || typeof sample === 'string') {
-                                    if (!detectedRecap.length) detectedRecap = obj;
-                                }
-                            }
-                            return;
-                        }
-                        for (let key in obj) {
-                            if (obj.hasOwnProperty(key)) {
-                                let val = obj[key];
-                                if (typeof val === 'string' && (val.trim().startsWith('[') || val.trim().startsWith('{'))) {
-                                    try { let parsed = JSON.parse(val); harvestArrays(parsed); } catch(e) {}
-                                } else if (typeof val === 'object' && val !== null) {
-                                    harvestArrays(val);
-                                }
-                            }
-                        }
-                    }
-                    harvestArrays(targetObj);
-                }
-
-                animatePercentageCounter(0, 100, 1200, (val) => {
-                    updateLoaderPercentage(val);
-                }, () => {
+                animatePercentageCounter(0, 100, 1200, (val) => { updateLoaderPercentage(val); }, () => {
                     localStorage.setItem("adzkiya_reservation_data", JSON.stringify(detectedReservations));
                     localStorage.setItem("adzkiya_recap_data", JSON.stringify(detectedRecap));
                     
                     if (detectedLogo) {
                         base64LogoDataStream = detectedLogo;
                         localStorage.setItem("adzkiya_logo_stream", base64LogoDataStream);
-                        const uiWatermark = document.getElementById('uiWatermarkView');
-                        if (uiWatermark) {
-                            uiWatermark.src = base64LogoDataStream;
-                            uiWatermark.style.display = "block";
-                        }
-                        const uiHeaderLogo = document.getElementById('uiHeaderLogoView');
-                        if (uiHeaderLogo) {
-                            uiHeaderLogo.src = base64LogoDataStream;
-                        }
+                        document.getElementById('uiWatermarkView').src = base64LogoDataStream;
+                        document.getElementById('uiWatermarkView').style.display = "block";
+                        if (document.getElementById('uiHeaderLogoView')) document.getElementById('uiHeaderLogoView').src = base64LogoDataStream;
                     }
                     
                     endDatabaseAnimationLoader(true, "Restorasi Cloud Berhasil!", () => {
                         loadReservationRecords();
                         loadRecapRecords();
                         calculateLiveTotalBill();
-                        alert("✓ Sinkronisasi data dari Google Drive selesai! Seluruh UI dan tabel omset telah diperbarui.");
+                        alert("✓ Sinkronisasi data dari Google Drive selesai! Seluruh UI telah diperbarui.");
                     });
                 });
             })
             .catch(err => {
                 console.error(err);
                 endDatabaseAnimationLoader(false, "Gangguan koneksi lintas platform / CORS.");
-                alert("✕ Gagal memulihkan data. Pastikan Google Apps Script Anda mengembalikan data JSON valid dan mengizinkan akses (CORS).");
+                alert("✕ Gagal memulihkan data. Pastikan Google Apps Script mengembalikan JSON valid.");
             });
         }
     }
 
+    // PREMIUM INVOICE GENERATOR PRINT LAYOUT (PDF ENGINE & EXCEL XML)
     function generatePremiumInvoicePDF() {
         const nama = document.getElementById('namaPasien').value.trim();
         if (!nama) { alert("Nama Pasien kosong. Tidak dapat mencetak kwitansi."); return; }
@@ -1661,21 +1784,14 @@
         const waktuRaw = document.getElementById('waktuReservasi').value;
         const diskon = parseInt(document.getElementById('diskonHarga').value) || 0;
         
-        let subtotal = selectedServices.reduce((sum, s) => sum + s.price, 0);
+        let subtotal = selectedServices.reduce((sum, s) => sum + (s.totalPrice || s.price), 0);
         let total = Math.max(0, subtotal - diskon);
         
         const formatDataDummy = {
-            id: Date.now(),
-            nama: nama,
-            telp: telp,
-            alamat: alamat,
-            waktuISO: waktuRaw,
-            subtotal: subtotal,
-            diskon: diskon,
-            total: total,
+            id: Date.now(), nama: nama, telp: telp, alamat: alamat, waktuISO: waktuRaw,
+            subtotal: subtotal, diskon: diskon, total: total,
             rawServices: JSON.parse(JSON.stringify(selectedServices))
         };
-        
         executePdfInvoiceGenerationEngine(formatDataDummy, "KWITANSI ELEKTRONIK");
     }
 
@@ -1684,14 +1800,12 @@
         dataRekap = dataRekap ? JSON.parse(dataRekap) : [];
         const item = dataRekap.find(x => x.id === id);
         if (!item) return;
-
         executePdfInvoiceGenerationEngine(item, "KWITANSI ELEKTRONIK");
     }
 
     function executePdfInvoiceGenerationEngine(dataItem, judulKwitansi) {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF({ orientation: "p", unit: "mm", format: "a5" });
-        
         let rgbTheme = hexToRgbComponents(currentThemeHex);
         
         doc.setFillColor(254, 242, 244);
@@ -1704,36 +1818,27 @@
             } catch(e){ console.error("Logo error:", e); }
         }
         
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(14);
+        doc.setFont("helvetica", "bold"); doc.setFontSize(14);
         doc.setTextColor(rgbTheme.r, rgbTheme.g, rgbTheme.b);
         doc.text("ADZKIYA MOM BABY CARE", 38, 14);
         
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(8);
-        doc.setTextColor(100, 116, 139);
+        doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(100, 116, 139);
         doc.text("Layanan Kesehatan Ibu & Anak Terpercaya", 38, 19);
         
         doc.setFontSize(7.5);
         doc.text("Dusun Klumprit Kulon No. 217 RT 1 RW 1 Klumprit,", 38, 24);
         doc.text("Nusawungu, Cilacap 53283", 38, 28);
         
-        doc.setLineWidth(0.5);
-        doc.setDrawColor(rgbTheme.r, rgbTheme.g, rgbTheme.b);
+        doc.setLineWidth(0.5); doc.setDrawColor(rgbTheme.r, rgbTheme.g, rgbTheme.b);
         doc.line(12, 38, 136, 38);
         
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(11);
-        doc.setTextColor(15, 23, 42);
+        doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(15, 23, 42);
         doc.text(judulKwitansi, 12, 45);
         
-        doc.setLineWidth(0.2);
-        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.2); doc.setDrawColor(226, 232, 240);
         doc.line(12, 48, 136, 48);
         
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(9);
-        
+        doc.setFont("helvetica", "normal"); doc.setFontSize(9);
         doc.text("Nama Pasien", 12, 54); doc.text(":", 38, 54); doc.text(`${dataItem.nama}`, 41, 54);
         doc.text("No. Telp/HP", 12, 59); doc.text(":", 38, 59); doc.text(`${dataItem.telp || "-"}`, 41, 59);
         doc.text("Alamat", 12, 64);     doc.text(":", 38, 64); doc.text(`${dataItem.alamat || "-"}`, 41, 64);
@@ -1747,10 +1852,7 @@
         let tableRowsOutput = [];
         if (dataItem.rawServices && Array.isArray(dataItem.rawServices) && dataItem.rawServices.length > 0) {
             tableRowsOutput = dataItem.rawServices.map((s, index) => [
-                index + 1,
-                s.kategori || "UMUM",
-                s.name,
-                `Rp ${s.price.toLocaleString('id-ID')}`
+                index + 1, s.kategori || "UMUM", `${s.name} x${s.qty || 1}`, `Rp ${(s.totalPrice || s.price).toLocaleString('id-ID')}`
             ]);
         } else {
             let fallbackLayanan = dataItem.layanan || "Layanan Treatment";
@@ -1766,12 +1868,7 @@
             theme: 'grid',
             headStyles: { fillColor: [rgbTheme.r, rgbTheme.g, rgbTheme.b], textColor: [255, 255, 255], fontSize: 9, fontStyle: 'bold', halign: 'center' },
             bodyStyles: { fontSize: 8, textColor: [51, 65, 85] },
-            columnStyles: {
-                0: { cellWidth: 8, halign: 'center' },
-                1: { cellWidth: 32 },
-                2: { cellWidth: 54 },
-                3: { cellWidth: 30, halign: 'right' }
-            },
+            columnStyles: { 0: { cellWidth: 8, halign: 'center' }, 1: { cellWidth: 32 }, 2: { cellWidth: 54 }, 3: { cellWidth: 30, halign: 'right' } },
             styles: { font: "helvetica" }
         });
         
@@ -1781,51 +1878,37 @@
         let currentSubtotal = dataItem.subtotal || (dataItem.total + (dataItem.diskon || 0));
         let currentDiskon = dataItem.diskon || 0;
         
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(9);
+        doc.setFont("helvetica", "normal"); doc.setFontSize(9);
         doc.text("Subtotal Layanan :", 75, finalY);
         doc.text(`Rp ${currentSubtotal.toLocaleString('id-ID')}`, 136, finalY, { align: "right" });
-        
         doc.text("Potongan Diskon :", 75, finalY + 5);
         doc.text(`- Rp ${currentDiskon.toLocaleString('id-ID')}`, 136, finalY + 5, { align: "right" });
         
-        doc.setLineWidth(0.2);
-        doc.setDrawColor(203, 213, 225);
+        doc.setLineWidth(0.2); doc.setDrawColor(203, 213, 225);
         doc.line(75, finalY + 8, 136, finalY + 8);
         
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(11);
+        doc.setFont("helvetica", "bold"); doc.setFontSize(11);
         doc.text("TOTAL BAYAR :", 75, finalY + 13);
         doc.text(`Rp ${dataItem.total.toLocaleString('id-ID')}`, 136, finalY + 13, { align: "right" });
         
         let ttdY = finalY + 22;
         if (ttdY > 185) { doc.addPage(); ttdY = 20; }
         
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(9.5);
-        doc.setTextColor(15, 23, 42);
+        doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(15, 23, 42);
         doc.text("Bidan Praktisi,", 105, ttdY, { align: "center" });
-        
         doc.setFont("helvetica", "bold");
         doc.text("Tasya Hanifah Pramesti, A.Md. Keb., CBME", 105, ttdY + 18, { align: "center" });
         
-        doc.setFont("helvetica", "italic");
-        doc.setFontSize(7.5);
-        doc.setTextColor(148, 163, 184);
+        doc.setFont("helvetica", "italic"); doc.setFontSize(7.5); doc.setTextColor(148, 163, 184);
         doc.text("* Terima kasih atas kepercayaan Anda pada Adzkiya Mom Baby Care", 12, ttdY + 24);
         doc.text(`Dicetak pada: ${new Date().toLocaleString('id-ID')}`, 12, ttdY + 27);
-        
         doc.save(`Kwitansi_Adzkiya_${dataItem.nama.replace(/\s+/g, '_')}_${Date.now()}.pdf`);
     }
 
     function exportRecapToExcelXML() {
         let dataRekap = localStorage.getItem("adzkiya_recap_data");
         dataRekap = dataRekap ? JSON.parse(dataRekap) : [];
-        
-        if (dataRekap.length === 0) {
-            alert("Tidak ada data rekapan yang bisa diexport ke Excel.");
-            return;
-        }
+        if (dataRekap.length === 0) { alert("Tidak ada data rekapan yang bisa diexport ke Excel."); return; }
 
         let excelTemplate = `
         <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
@@ -1873,14 +1956,8 @@
 
         let counter = 1;
         for (const monthName in grouped) {
-            excelTemplate += `
-                <tr>
-                    <td colspan="10" class="month-title"> BULAN: ${monthName.toUpperCase()}</td>
-                </tr>`;
-            
-            let monthlySubtotal = 0;
-            let monthlyDiskon = 0;
-            let monthlyTotal = 0;
+            excelTemplate += `<tr><td colspan="10" class="month-title"> BULAN: ${monthName.toUpperCase()}</td></tr>`;
+            let monthlySubtotal = 0, monthlyDiskon = 0, monthlyTotal = 0;
             
             grouped[monthName].forEach(d => {
                 monthlySubtotal += (d.subtotal || d.total || 0);
@@ -1904,7 +1981,7 @@
                     <td class="cell-currency">${d.subtotal || d.total || 0}</td>
                     <td class="cell-currency">${d.diskon || 0}</td>
                     <td class="cell-currency">${d.total || 0}</td>
-                </tr> `;
+                </tr>`;
             });
 
             excelTemplate += `
@@ -1914,11 +1991,10 @@
                     <td class="total-currency">${monthlyDiskon}</td>
                     <td class="total-currency">${monthlyTotal}</td>
                 </tr>
-                <tr><td colspan="10"></td></tr> `;
+                <tr><td colspan="10"></td></tr>`;
         }
 
         excelTemplate += `</table></body></html>`;
-
         const blob = new Blob([excelTemplate], { type: "application/vnd.ms-excel;charset=utf-8;" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
