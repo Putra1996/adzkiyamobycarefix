@@ -1877,21 +1877,24 @@ console.log("Adzkiya Online Patch Loaded");
         
         let currentSubtotal = dataItem.subtotal || (dataItem.total + (dataItem.diskon || 0));
         let currentDiskon = dataItem.diskon || 0;
+        let currentTransport = dataItem.feeTransportasi || 0;
         
         doc.setFont("helvetica", "normal"); doc.setFontSize(9);
         doc.text("Subtotal Layanan :", 75, finalY);
         doc.text(`Rp ${currentSubtotal.toLocaleString('id-ID')}`, 136, finalY, { align: "right" });
-        doc.text("Potongan Diskon :", 75, finalY + 5);
-        doc.text(`- Rp ${currentDiskon.toLocaleString('id-ID')}`, 136, finalY + 5, { align: "right" });
+        doc.text("Fee Transportasi :", 75, finalY + 5);
+        doc.text(`Rp ${currentTransport.toLocaleString('id-ID')}`, 136, finalY + 5, { align: "right" });
+        doc.text("Potongan Diskon :", 75, finalY + 10);
+        doc.text(`- Rp ${currentDiskon.toLocaleString('id-ID')}`, 136, finalY + 10, { align: "right" });
         
         doc.setLineWidth(0.2); doc.setDrawColor(203, 213, 225);
-        doc.line(75, finalY + 8, 136, finalY + 8);
+        doc.line(75, finalY + 13, 136, finalY + 13);
         
         doc.setFont("helvetica", "bold"); doc.setFontSize(11);
-        doc.text("TOTAL BAYAR :", 75, finalY + 13);
-        doc.text(`Rp ${dataItem.total.toLocaleString('id-ID')}`, 136, finalY + 13, { align: "right" });
+        doc.text("TOTAL BAYAR :", 75, finalY + 18);
+        doc.text(`Rp ${dataItem.total.toLocaleString('id-ID')}`, 136, finalY + 18, { align: "right" });
         
-        let ttdY = finalY + 22;
+        let ttdY = finalY + 27;
         if (ttdY > 185) { doc.addPage(); ttdY = 20; }
         
         doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(15, 23, 42);
